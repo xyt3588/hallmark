@@ -1,6 +1,6 @@
 # Deck gates
 
-The list of what Hallmark Deck refuses. `scripts/deck.mjs lint` checks every gate tagged M (static) or R (render, with `--render`); J gates are judged at Step 7. Tiers bind as in Hallmark: **Floor** never ships, **Reflex** is fixed or waived on the record, grades are `FAIL`, `REFLEX`, `WAIVED` and `NOTE`.
+The list of what the PPT skill refuses. `scripts/deck.mjs lint` checks every gate tagged M (static) or R (render, with `--render`); J gates are judged at Step 7. Tiers bind as in Hallmark: **Floor** never ships, **Reflex** is fixed or waived on the record, grades are `FAIL`, `REFLEX`, `WAIVED` and `NOTE`.
 
 ## Gates
 

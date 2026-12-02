@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// Hallmark Deck: slide decks built in a Hallmark theme, checked, and exported.
+// PPT skill: slide decks built in a Hallmark theme, checked, and exported.
 //
 //   node deck.mjs locate
+//   node deck.mjs pptx-theme <theme slug> [--out theme.json]     (a Hallmark theme as a pptxgenjs THEME, colours in hex)
+//   node deck.mjs pack [--out dist] [--no-pictures]              (this skill plus the Hallmark parts it reads, as one folder and a .zip)
 //   node deck.mjs scaffold <theme slug> | --custom [--out deck] [--title "<deck title>"] [--lang en] [--dealt "<n>/3, seed <seed>"] [--force]
 //   node deck.mjs lint <deck/index.html> [--setting live|read] [--render] [--json]
 //   node deck.mjs export <deck/index.html> [--pdf] [--png] [--pptx] [--out <dir>] [--scale 1|2]
 //
 // Zero dependencies. The render tier and the exports need Chrome plus puppeteer-core, puppeteer or
 // playwright (local, global or HALLMARK_PUPPETEER), the same lookup as Hallmark's capture.mjs.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, relative, basename, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
@@ -21,6 +23,7 @@ export const H = 1080;
 
 const argv = process.argv.slice(2);
 const VALUED = new Set(['out', 'title', 'lang', 'dealt', 'setting', 'scale', 'hallmark']);
+const SKILL = join(HERE, '..');
 const flag = (k, d = null) => { const i = argv.indexOf('--' + k); const v = i >= 0 ? argv[i + 1] : undefined; return v !== undefined && !String(v).startsWith('--') ? v : d; };
 const has = (k) => argv.includes('--' + k);
 const positional = () => { const out = []; for (let i = 1; i < argv.length; i++) { const a = argv[i]; if (a.startsWith('--')) { if (VALUED.has(a.slice(2))) i++; continue; } out.push(a); } return out; };
@@ -28,6 +31,8 @@ const positional = () => { const out = []; for (let i = 1; i < argv.length; i++)
 function usage() {
   console.error(`usage:
   node deck.mjs locate
+  node deck.mjs pptx-theme <theme slug> [--out theme.json]
+  node deck.mjs pack [--out dist] [--no-pictures]
   node deck.mjs scaffold <theme slug> | --custom [--out deck] [--title "<deck title>"] [--lang en] [--dealt "<n>/3, seed <seed>"] [--force]
   node deck.mjs lint <deck/index.html> [--setting live|read] [--render] [--json]
   node deck.mjs export <deck/index.html> [--pdf] [--png] [--pptx] [--out <dir>] [--scale 1|2]`);
@@ -39,6 +44,7 @@ export function findHallmark(explicit = flag('hallmark', process.env.HALLMARK_DI
   const home = homedir();
   const candidates = [
     explicit,
+    join(HERE, '..', 'hallmark'),
     join(HERE, '..', '..', 'hallmark'),
     join(home, '.claude', 'skills', 'hallmark'),
     join(home, '.agents', 'skills', 'hallmark'),
@@ -550,11 +556,11 @@ export function buildPptx(slides, { title = 'Deck' } = {}) {
   const n = slides.length;
   e.push({ name: '[Content_Types].xml', data: `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/ppt/theme/theme2.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/><Override PartName="/ppt/notesSlides/notesSlide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`).join('')}</Types>` });
   e.push({ name: '_rels/.rels', data: `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="${REL}/extended-properties" Target="docProps/app.xml"/></Relationships>` });
-  e.push({ name: 'docProps/core.xml', data: `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xmlEsc(title)}</dc:title><dc:creator>Hallmark Deck</dc:creator></cp:coreProperties>` });
-  e.push({ name: 'docProps/app.xml', data: `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Hallmark Deck</Application><Slides>${n}</Slides><Notes>${n}</Notes></Properties>` });
+  e.push({ name: 'docProps/core.xml', data: `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xmlEsc(title)}</dc:title><dc:creator>Hallmark PPT</dc:creator></cp:coreProperties>` });
+  e.push({ name: 'docProps/app.xml', data: `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Hallmark PPT</Application><Slides>${n}</Slides><Notes>${n}</Notes></Properties>` });
   e.push({ name: 'ppt/presentation.xml', data: `${HEAD}<p:presentation ${NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${10 + i}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${CX}" cy="${CY}"/><p:notesSz cx="${CY}" cy="${CX}"/><p:defaultTextStyle/></p:presentation>` });
   e.push({ name: 'ppt/_rels/presentation.xml.rels', data: rels([['rId1', 'slideMaster', 'slideMasters/slideMaster1.xml'], ['rId2', 'notesMaster', 'notesMasters/notesMaster1.xml'], ['rId3', 'theme', 'theme/theme1.xml'], ...slides.map((_, i) => [`rId${10 + i}`, 'slide', `slides/slide${i + 1}.xml`])]) });
-  e.push({ name: 'ppt/theme/theme1.xml', data: THEME_XML('Hallmark Deck') });
+  e.push({ name: 'ppt/theme/theme1.xml', data: THEME_XML('Hallmark PPT') });
   e.push({ name: 'ppt/theme/theme2.xml', data: THEME_XML('Hallmark Notes') });
   e.push({ name: 'ppt/slideMasters/slideMaster1.xml', data: `${HEAD}<p:sldMaster ${NS}>${EMPTY_TREE}${CLRMAP}<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>` });
   e.push({ name: 'ppt/slideMasters/_rels/slideMaster1.xml.rels', data: rels([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId2', 'theme', '../theme/theme1.xml']]) });
@@ -618,13 +624,108 @@ async function exportDeck() {
   if (want.includes('pptx')) console.log('\nThe .pptx holds one full-bleed picture per slide plus the speaker notes: it presents exactly as designed, but its text is not editable in PowerPoint.');
 }
 
+// ---------------------------------------------------------------- pptx theme
+
+export function oklchToHex(L, C, h) {
+  const a = C * Math.cos((h * Math.PI) / 180), b = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+  return lin.map((v) => { const c = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(v, 0) ** (1 / 2.4) - 0.055; return Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, '0'); }).join('').toUpperCase();
+}
+
+export function tokenMap(block) {
+  const map = {};
+  for (const d of block.split(/;(?![^()]*\))/)) { const m = /^\s*(--[\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(d); if (m) map[m[1]] = m[2]; }
+  const resolve = (v, depth = 0) => depth > 8 ? v : v.replace(/var\((--[\w-]+)(?:,\s*([^)]*))?\)/g, (_, n, fb) => map[n] !== undefined ? resolve(map[n], depth + 1) : (fb || ''));
+  for (const k of Object.keys(map)) map[k] = resolve(map[k]);
+  return map;
+}
+
+const hexOf = (v) => { const m = /oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/.exec(v || ''); if (!m) return null; return oklchToHex(Number(m[1]) / (m[2] ? 100 : 1), Number(m[3]), Number(m[4])); };
+const firstFace = (v) => (/^\s*["']?([^"',]+)["']?/.exec(v || '') || [])[1]?.trim() || null;
+
+export function pptxTheme(src, slug) {
+  const { tokens, meta } = themeParts(src);
+  const t = tokenMap(tokens);
+  const pick = (...names) => { for (const n of names) { const h = hexOf(t[n]); if (h) return h; } return null; };
+  const colors = {
+    dk1: pick('--color-ink'), lt1: pick('--color-paper'), dk2: pick('--color-ink-2', '--color-ink'), lt2: pick('--color-paper-2', '--color-paper'),
+    accent1: pick('--color-accent'), accent2: pick('--color-accent-2', '--color-focus', '--color-accent'), accent3: pick('--color-muted'),
+    accent4: pick('--color-rule-2', '--color-rule'), accent5: pick('--color-paper-3', '--color-paper-2'), accent6: pick('--color-ink-2', '--color-ink'),
+    hlink: pick('--color-accent-2', '--color-focus', '--color-accent'), folHlink: pick('--color-muted'),
+  };
+  for (const [k, v] of Object.entries(colors)) if (!v) throw new Error(`theme ${slug} has no OKLCH value for ${k}`);
+  const head = firstFace(t['--font-display']), body = firstFace(t['--font-body']) || head;
+  const serif = /serif|slab|blackletter/.test((meta.display || '').split(' ')[0]) && !/sans/.test((meta.display || '').split(' ')[0]);
+  return {
+    name: meta.name || slug, headFontFace: head, bodyFontFace: body,
+    safeHeadFontFace: serif ? 'Cambria' : 'Calibri', safeBodyFontFace: 'Calibri',
+    colors, posture: meta.posture || null, photo: meta.photo || null,
+  };
+}
+
+function pptxThemeCmd() {
+  const slug = positional()[0];
+  if (!slug || !/^[a-z0-9][a-z0-9-]*$/.test(slug)) { usage(); process.exit(2); }
+  const hm = findHallmark();
+  if (!hm) { console.error('Hallmark themes not found; run `deck.mjs locate`'); process.exit(1); }
+  const file = join(hm, 'references', 'themes', `${slug}.md`);
+  if (!existsSync(file)) { console.error(`no theme at ${file}`); process.exit(1); }
+  const json = JSON.stringify(pptxTheme(readFileSync(file, 'utf8'), slug), null, 1);
+  if (flag('out')) { writeFileSync(flag('out'), json + '\n'); console.log(`wrote ${flag('out')}`); } else console.log(json);
+}
+
+// ---------------------------------------------------------------- pack
+
+const HALLMARK_PARTS = ['LICENSE', 'scripts/theme.mjs', 'scripts/photos.json', 'scripts/capture.mjs', 'references/themes/index.json', 'references/data-viz.md', 'references/imagery.md', 'references/brand-truth.md', 'references/direction.md', 'references/texture.md', 'references/fonts.md'];
+
+function walk(dir, skip) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (skip(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) out.push(...walk(p, skip)); else out.push(p);
+  }
+  return out;
+}
+
+export function packFiles({ hallmark, pictures = true }) {
+  const files = [];
+  const skip = (n) => n === 'node_modules' || n === '__pycache__' || n === '.DS_Store' || n === 'dist' || n === 'hallmark' || n.endsWith('.test.mjs');
+  for (const f of walk(SKILL, skip)) files.push({ name: 'ppt/' + relative(SKILL, f).split(sep).join('/'), from: f });
+  const themes = readdirSync(join(hallmark, 'references', 'themes')).filter((f) => (f.endsWith('.md') && f !== 'README.md') || (pictures && f.endsWith('.jpg')));
+  const parts = [...HALLMARK_PARTS, ...themes.map((f) => `references/themes/${f}`)];
+  for (const p of parts) { const from = join(hallmark, ...p.split('/')); if (existsSync(from)) files.push({ name: `ppt/hallmark/${p}`, from }); }
+  return files;
+}
+
+function pack() {
+  const hm = findHallmark();
+  if (!hm) { console.error('Hallmark not found; run `deck.mjs locate`'); process.exit(1); }
+  if (resolve(hm) === resolve(join(SKILL, 'hallmark'))) { console.error('this copy is already packed'); process.exit(1); }
+  const out = resolve(flag('out', 'dist'));
+  const files = packFiles({ hallmark: hm, pictures: !has('no-pictures') });
+  const dir = join(out, 'ppt');
+  if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+  for (const f of files) { const to = join(out, ...f.name.split('/')); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, readFileSync(f.from)); }
+  const z = join(out, 'ppt.zip');
+  writeFileSync(z, zip(files.map((f) => ({ name: f.name, data: readFileSync(f.from) }))));
+  console.log(`${relative(process.cwd(), dir) || dir}/ (${files.length} files) and ${relative(process.cwd(), z)} (${(statSync(z).size / 1048576).toFixed(1)} MB)`);
+  console.log('Install: copy the ppt folder into ~/.claude/skills/ (or the project\'s .claude/skills/), or upload ppt.zip as a skill in Claude settings.');
+}
+
 // ---------------------------------------------------------------- main
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const cmd = argv[0];
   if (cmd === 'locate') { const hm = findHallmark(); if (!hm) { console.error('Hallmark not found beside this skill; install it or set HALLMARK_DIR'); process.exit(1); } console.log(hm); }
   else if (cmd === 'scaffold') scaffold();
+  else if (cmd === 'pptx-theme') pptxThemeCmd();
+  else if (cmd === 'pack') pack();
   else if (cmd === 'lint') await lint();
   else if (cmd === 'export') await exportDeck();
   else { usage(); process.exit(cmd ? 2 : 0); }

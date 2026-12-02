@@ -1,21 +1,35 @@
 ---
-name: hallmark-deck
-description: "Slide deck skill built on Hallmark: presentations, pitch decks, talks, PPT and keynote-style slides that look designed, not generated. Use when the user asks for a deck, slides, a presentation, a PPT or a talk, or names hallmark-deck. Builds an HTML deck in a Hallmark theme, lints it, and exports PDF, PNG and .pptx."
-argument-hint: "<prompt> | from <notes, outline or document path> | export <deck/index.html>"
+name: ppt
+description: "Makes, reads and edits PPT decks: slides, presentations, pitch decks, roadshow decks, reports, lectures, talks, keynotes and any .pptx or .potx file (also in Chinese: 做PPT, 幻灯片, 演示文稿, 路演, 汇报, 课件, 讲稿). Use it whenever the user wants a deck made, restyled, read, summarised or edited, even if they never name a skill. New decks are designed in a Hallmark theme with one point per slide, linted, and exported as PDF, PNG, a picture-perfect .pptx, or a fully editable PowerPoint built with pptxgenjs."
+argument-hint: "<what the deck is about> | from <notes or document> | edit <deck.pptx> | export <deck/index.html>"
 version: 1.0.0
 metadata:
   opencode/slash: "true"
 ---
 
-# Hallmark Deck
+# PPT
 
 Hallmark's floor, themes and taste, applied to slides. A deck is not a long web page cut into rectangles: it is an argument told one point at a time to a room (or to one reader), and each slide is a single screen that has to land in the seconds it is up. This skill keeps what Hallmark knows about material and type, and replaces its page anatomy with the anatomy of a talk.
 
-**Needs Hallmark beside it.** Themes, photographs and the theme deal come from the Hallmark skill. `node <skill-dir>/scripts/deck.mjs locate` prints where it found Hallmark (a sibling `hallmark/` folder, the usual install folders, or `HALLMARK_DIR`). Below, `<hallmark>` is that path.
+It also carries Anthropic's pptx tooling, so a deck that must stay editable in PowerPoint, or a `.pptx` someone hands over, is handled here too.
+
+**Hallmark.** Themes, photographs and the theme deal come from Hallmark. A packed copy of this skill carries them in `<skill-dir>/hallmark/`; otherwise a Hallmark skill installed beside it is used. `node <skill-dir>/scripts/deck.mjs locate` prints which. Below, `<hallmark>` is that path.
+
+## Route
+
+Pick before anything else, from the request and the files given:
+
+| Route | When | Medium |
+| --- | --- | --- |
+| **A. Designed deck** (default) | a new deck to present, send as PDF or show on screen | HTML on a 1920 x 1080 canvas, exported to PDF, PNG and a picture-perfect `.pptx` (text not editable) |
+| **B. Editable PowerPoint** | the user or their team will edit it in PowerPoint or Keynote, a company template must be used, or they ask for "editable" | a structured `pptxgenjs` deck in the same Hallmark theme ([`references/pptx.md`](references/pptx.md) § 2) |
+| **C. Existing file** | a `.pptx`, `.potx` or `.ppt` is given to read, summarise, fix, fill or restyle | [`references/pptx.md`](references/pptx.md) § 1 and § 4; the file keeps its own design unless a restyle is asked |
+
+When a new deck's route is unclear, it is one more question in the Ask once message: *Will anyone edit the text in PowerPoint afterwards?* Yes is B, no is A. Route C skips Ask once when the request is clear. Routes A and B share Steps 1 to 5 below; B builds with `references/pptx.md` at Step 6 and runs its QA at Step 7.
 
 ## The Floor
 
-Binds every deck, none of it waivable. Numbers are the gates in [`references/gates.md`](references/gates.md).
+Binds every deck, none of it waivable. Numbers are the gates in [`references/gates.md`](references/gates.md). On route B the same rules hold in PowerPoint's terms: notes in `addNotes`, the point sizes in `pptx.md` § 2, the theme's scheme colours and faces.
 
 1. One slide, one point. Every slide has exactly one `h1` or `h2`, and it states the point as a sentence, not a topic label. (D1, J1)
 2. Words on screen: at most 75 on a live deck, 140 on a deck sent to be read. What the speaker says lives in `<aside class="notes">`. (D2)
@@ -43,7 +57,7 @@ Binds every deck, none of it waivable. Numbers are the gates in [`references/gat
 
 One message, even on a short prompt:
 
-> *Before I build, five things. 1. **Material**, the one that matters most: your notes, outline or document; real numbers with their source; screenshots, photos, charts' data, quotes with who said them, logos you may use. Paste them or give paths. I never invent a number, a quote or a logo. 2. **Audience**: who is in the room, and what do they already believe? 3. **The ask**: what should they think, decide or do at the end? 4. **Setting**: presented live (how many minutes?) or sent to be read alone? 5. **Tone**: pick an extreme (editorial, brutalist, soft, technical, luxury, playful, austere). Or say **go ahead** and I will infer and tell you what I picked.*
+> *Before I build, five things (six if it is unclear whether the text will be edited in PowerPoint afterwards). 1. **Material**, the one that matters most: your notes, outline or document; real numbers with their source; screenshots, photos, charts' data, quotes with who said them, logos you may use. Paste them or give paths. I never invent a number, a quote or a logo. 2. **Audience**: who is in the room, and what do they already believe? 3. **The ask**: what should they think, decide or do at the end? 4. **Setting**: presented live (how many minutes?) or sent to be read alone? 5. **Tone**: pick an extreme (editorial, brutalist, soft, technical, luxury, playful, austere). Or say **go ahead** and I will infer and tell you what I picked.*
 
 Skipped fields are inferred and stated in one line; facts are never inferred. Default setting: live, ten minutes. When the prompt already answers everything, do not ask.
 
@@ -77,7 +91,7 @@ Genre as in Hallmark: AI, music, film, dark, atmospheric → `atmospheric`; SaaS
 ### 5. The Picks block
 
 ```markdown
-**Hallmark Deck · v1.0.0**
+**PPT · v1.0.0**
 
 - **Argument** · Late invoices are a writing problem, not a money problem, and the tool writes the letters
 - **Arc** · problem to proof · live, 10 minutes, 8 slides · ask: sign up today
@@ -89,6 +103,8 @@ Genre as in Hallmark: AI, music, film, dark, atmospheric → `atmospheric`; SaaS
 ```
 
 ### 6. Build
+
+Route B: build with [`references/pptx.md`](references/pptx.md) § 2 and § 3, the theme from `deck.mjs pptx-theme <slug>`, then go to its § 5. Route A:
 
 - **Scaffold:** `node <skill-dir>/scripts/deck.mjs scaffold <slug> --out <dir> --title "<title>" --lang <lang>` (`--dealt "<n>/3, seed <seed>"` after a deal; `--custom` on a custom run). It writes `index.html` (the shell with the theme's font links), `tokens.css` (the theme's tokens plus the deck scale), `deck.css` (the runtime: stage, keys, notes, print; leave it alone), `slides.css` (the stamp skeleton; your styles) and `deck.js`.
 - **Markup:** each slide is `<section class="slide" data-kind="<kind>" aria-label="Slide n">` inside `<main class="deck">`, holding one `h1` (title slide) or `h2`, its content, and `<aside class="notes">` with what is said. `data-kind` is one of the compositions in `slides.md` § Compositions.
@@ -110,6 +126,10 @@ Genre as in Hallmark: AI, music, film, dark, atmospheric → `atmospheric`; SaaS
 
 **Presenting:** open `index.html` in a browser. Arrow keys, space and page keys move; `N` shows the notes under the slide; `F` full screen; `O` or Escape shows every slide; `C` shows the slide count; `#5` in the URL opens slide 5.
 
-## Editable PowerPoint
+## Switching routes
 
-This skill's .pptx is a faithful picture of each slide. When the user needs to edit text in PowerPoint or Keynote, say so plainly, and hand over the HTML deck as the source of truth; if the harness offers a native PPTX skill, it can rebuild the deck from the slide list and notes, using this deck's tokens as its palette and faces.
+A route A deck's `.pptx` is a faithful picture of each slide. When the user later needs to edit its text, rebuild it on route B from the same slide list, notes and theme (`deck.mjs pptx-theme`): the story carries over, the HTML stays the design reference.
+
+## Installing
+
+`node <skill-dir>/scripts/deck.mjs pack --out dist` writes `dist/ppt/` (this skill plus the Hallmark parts it reads) and `dist/ppt.zip`. Copy the folder into `~/.claude/skills/` or a project's `.claude/skills/`, or upload the zip as a skill in Claude's settings, so any new conversation picks it up without naming it.

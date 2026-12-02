@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, symlinkSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { wordCount, textOf, splitSlides, lintSource, crc32, zip, buildPptx, themeParts, findHallmark } from './deck.mjs';
+import { wordCount, textOf, splitSlides, lintSource, crc32, zip, buildPptx, themeParts, findHallmark, oklchToHex, tokenMap, pptxTheme, packFiles } from './deck.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DECK = join(HERE, 'deck.mjs');
@@ -150,5 +150,46 @@ test('the render tier catches overflow and colliding text', { skip: !process.env
     const found = JSON.parse(r.stdout).findings.map((f) => `${f.code}@${f.slide}`);
     assert.ok(found.includes('D20@1'), found.join(', '));
     assert.ok(found.includes('D17@2'), found.join(', '));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('oklchToHex lands on the sRGB primaries and the ends of the scale', () => {
+  assert.equal(oklchToHex(1, 0, 0), 'FFFFFF');
+  assert.equal(oklchToHex(0, 0, 0), '000000');
+  assert.equal(oklchToHex(0.627955, 0.257683, 29.2339), 'FF0000');
+  assert.equal(oklchToHex(0.519752, 0.180904, 142.4953), '008000');
+});
+
+test('tokenMap resolves var() references between tokens', () => {
+  const t = tokenMap('  --font-display: "General Sans", sans-serif; --font-body: var(--font-display);\n  --a: var(--missing, 4px);');
+  assert.equal(t['--font-body'], '"General Sans", sans-serif');
+  assert.equal(t['--a'], '4px');
+});
+
+test('every Hallmark theme becomes a pptx theme with twelve hex colours', { skip: !existsSync(HALLMARK) }, () => {
+  const dir = join(HALLMARK, 'references', 'themes');
+  const slugs = readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md').map((f) => f.slice(0, -3));
+  assert.ok(slugs.length > 10);
+  for (const slug of slugs) {
+    const t = pptxTheme(readFileSync(join(dir, `${slug}.md`), 'utf8'), slug);
+    assert.equal(Object.keys(t.colors).length, 12, slug);
+    for (const v of Object.values(t.colors)) assert.match(v, /^[0-9A-F]{6}$/, slug);
+    assert.ok(t.headFontFace && !/var\(/.test(t.bodyFontFace), slug);
+  }
+});
+
+test('pack carries the skill and the Hallmark parts it reads, not the tests', { skip: !existsSync(HALLMARK) }, () => {
+  const names = packFiles({ hallmark: HALLMARK, pictures: false }).map((f) => f.name);
+  for (const want of ['ppt/SKILL.md', 'ppt/scripts/deck.mjs', 'ppt/scripts/pptx/apply_theme.cjs', 'ppt/hallmark/scripts/theme.mjs', 'ppt/hallmark/references/themes/index.json', 'ppt/hallmark/references/themes/coral.md']) assert.ok(names.includes(want), want);
+  assert.ok(!names.some((n) => n.endsWith('.test.mjs') || n.endsWith('.jpg') || n.includes('__pycache__')));
+});
+
+test('deck.mjs runs when called through a symlinked skill folder', { skip: process.platform === 'win32' || !existsSync(HALLMARK) }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deck-'));
+  try {
+    symlinkSync(join(HERE, '..'), join(dir, 'ppt'));
+    const r = spawnSync(process.execPath, [join(dir, 'ppt', 'scripts', 'deck.mjs'), 'locate'], { encoding: 'utf8', env: { ...process.env, HALLMARK_DIR: '' } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /hallmark/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

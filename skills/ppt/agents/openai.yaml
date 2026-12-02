@@ -1,0 +1,12 @@
+interface:
+  display_name: PPT
+  short_description: Slide decks in Hallmark themes, editable PowerPoint, and existing .pptx files.
+  default_prompts:
+    - "$ppt a 10 minute pitch deck for <product>"
+    - "$ppt an editable PowerPoint from <path to notes or a document>"
+    - "$ppt edit <deck.pptx>"
+
+policy:
+  allow_implicit_invocation: true
+
+dependencies: []
